@@ -1,7 +1,7 @@
 from django.shortcuts import render
 from rest_framework import viewsets, generics
-from .models import PhotoTest, Article, Subject_Info_Type, Subject, Assignment, Message, ChatMembership, Chat
-from .serializers import PhotoTestSerializer, Subject_Info_TypeSerializer, SubjectSerializer, AssignmentSerializer, MessageSerializer, ChatMembershipSerializer, ChatSerializer
+from .models import PhotoTest, Article, Subject_Info_Type, Subject, Assignment, Message, ChatMembership, Chat, TextMessage, Conversation, ConversationMember
+from .serializers import PhotoTestSerializer, Subject_Info_TypeSerializer, SubjectSerializer, AssignmentSerializer, MessageSerializer, ChatMembershipSerializer, ChatSerializer, TextMessageSerializer, ConversationMemberSerializer, ConversationSerializer
 from .serializers import ArticleSerializer, AddMemberSerializer, UserSerializer
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
@@ -11,7 +11,12 @@ from django.utils import timezone
 import uuid
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Q, Count
+from rest_framework.serializers import ModelSerializer
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.views import APIView
+
 
 class ArticleViewSet(viewsets.ModelViewSet):
     queryset = Article.objects.all()
@@ -406,6 +411,40 @@ class ListMessageView(generics.ListCreateAPIView):
 
 
 
+# class TextMessageView(generics.RetrieveUpdateDestroyAPIView):
+#     serializer_class = TextMessageSerializer
+#     permission_classes = [IsAuthenticated]
+
+#     def get_queryset(self):
+#         return TextMessage.objects.filter(conversation__members__users=self.request.user).select_related('conversation', 'sender')
+    
+#     def perform_update(self, serializer):
+#         if serializer.instance.sender_id != self.request.user.pk:
+#             raise PermissionDenied('You are not the owner of this message')
+#         serializer.save()
+
+#     def perform_destroy(self, instance):
+#         if instance.sender_id != self.request.user.pk:
+#             raise PermissionDenied('You are not the owner of this message')
+#         instance.delete()
+
+
+# class ListTextMessageView(generics.ListCreateAPIView):
+#     queryset = TextMessage.objects.all()
+#     serializer_class = TextMessageSerializer
+#     permission_classes = [IsAuthenticated]
+
+#     def get_queryset(self): #why doesn't self.kwargs have anything inside of it?
+#         chat_id = self.request.query_params.get("chat_id")
+#         if not chat_id:
+#             raise ValidationError({"chat_id": "This query parameter is required."})
+#         print(self.request.user)
+#         if not TextMessage.objects.filter(Conversation__Conversation_id = chat_id, user=self.request.user).exists():
+#             raise PermissionDenied({"NO ACCESS": "You don't have access to this chat"})
+#         return TextMessage.objects.filter(Conversation__Conversation_id = chat_id).select_related('conversation', 'sender')
+
+    # def perform_create(self, serializer):
+    #     serializer.save(user=self.request.user)
 
 
 
@@ -413,45 +452,207 @@ class ListMessageView(generics.ListCreateAPIView):
 
 
 
+# _____________________________________________
+class ConversationListCreateView(generics.ListCreateAPIView):
+    serializer_class = ConversationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = Conversation.objects.filter(
+            members__user=self.request.user
+        )
+
+        other_user_id = self.request.query_params.get("otheruser")
+        if other_user_id:
+            queryset = queryset.filter(members__user_id=other_user_id)
+
+        return queryset.distinct()
+
+    def perform_create(self, serializer):
+        conversation = serializer.save()
+        ConversationMember.objects.create(
+            conversation=conversation,
+            user=self.request.user,
+        )
+
+
+class ConversationDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ConversationSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Conversation.objects.filter(
+            members__user=self.request.user
+        ).distinct()
+
+
+class ConversationMemberListCreateView(generics.ListCreateAPIView):
+    serializer_class = ConversationMemberSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ConversationMember.objects.filter(
+            user=self.request.user
+        ).select_related("conversation", "user")
+    
+
+    def perform_create(self, serializer):
+        conversation = serializer.validated_data["conversation"]
+        target_user = serializer.validated_data["user"]
+
+        # Only someone already in the conversation can add a participant.
+        if not ConversationMember.objects.filter(
+            conversation=conversation,
+            user=self.request.user,
+        ).exists():
+            raise PermissionDenied(
+                "Only a conversation member can add participants."
+            )
+
+        # Avoid a duplicate membership; the database constraint remains
+        # the final safeguard against simultaneous duplicate requests.
+        if ConversationMember.objects.filter(
+            conversation=conversation,
+            user=target_user,
+        ).exists():
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"user": "This user is already a member."})
+
+
+
+class ConversationMemberDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = ConversationMemberSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ConversationMember.objects.filter(
+            user=self.request.user
+        ).select_related("conversation", "user")
+
+
+
+
+# look at this
+class TextMessageListCreateView(generics.ListCreateAPIView):
+    serializer_class = TextMessageSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = TextMessage.objects.filter(
+            conversation__members__user=self.request.user
+        ).select_related("conversation", "sender", "reply_to")
+
+        # Optional: GET /messages/?conversation=<conversation_id>
+        conversation_id = self.request.query_params.get("conversation")
+        if conversation_id:
+            queryset = queryset.filter(conversation_id=conversation_id)
+
+        return queryset
+
+    def perform_create(self, serializer):
+        conversation = serializer.validated_data["conversation"]
+
+        if not ConversationMember.objects.filter(
+            conversation=conversation,
+            user=self.request.user,
+        ).exists():
+            raise PermissionDenied("You are not a member of this conversation.")
+
+        message = serializer.save(sender=self.request.user)
+        Conversation.objects.filter(pk=conversation.pk).update(
+            last_message=message
+        )
+
+# look at this
+class TextMessageDetailView(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = TextMessageSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return TextMessage.objects.filter(
+            conversation__members__user=self.request.user
+        ).select_related("conversation", "sender", "reply_to")
 
 
 
 
 
+class ChatUserSerializer(ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "username", "first_name", "last_name"]
+
+
+class ChatUserListView(generics.ListAPIView):
+    serializer_class = ChatUserSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return User.objects.exclude(
+            pk=self.request.user.pk
+        ).order_by("id")
 
 
 
+class StartConversationView(APIView):
+    permission_classes = [IsAuthenticated]
 
+    def post(self, request):
+        user_id = request.data.get("user_id")
 
+        if not user_id:
+            return Response(
+                {"error": "user_id is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
+        try:
+            other_user = User.objects.get(pk=user_id)
+        except (User.DoesNotExist, ValueError, TypeError):
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
 
+        if other_user.pk == request.user.pk:
+            return Response(
+                {"error": "You cannot start a conversation with yourself"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
+        conversation = (
+            Conversation.objects
+            .filter(is_group=False)
+            .filter(members__user=request.user)
+            .filter(members__user=other_user)
+            .annotate(member_count=Count("members", distinct=True))
+            .filter(member_count=2)
+            .first()
+        )
 
+        if conversation:
+            return Response({
+                "id": conversation.id,
+                "created": False
+            })
 
+        with transaction.atomic():
+            conversation = Conversation.objects.create(
+                is_group=False
+            )
 
+            ConversationMember.objects.bulk_create([
+                ConversationMember(
+                    conversation=conversation,
+                    user=request.user
+                ),
+                ConversationMember(
+                    conversation=conversation,
+                    user=other_user
+                )
+            ])
 
-
-
-
-
-
-
-
-
-
-
-
-
-    #   request = self.request
-    #     print("method:", request.method)
-    #     print("path:", request.path)
-    #     print("user:", request.user)
-    #     print("auth:", request.auth)
-    #     print("query params:", request.query_params)   # same as request.GET
-    #     print("data:", request.data)   
-    #     # for m in Message.objects.filter(creator=self.request.user):
-    #     #     print('_____________________________________________',m.__dict__['text'])
-    #     print(serializer.validated_data['chat'].members.filter(id=self.request.user.pk).exists())
-
-
-
+        return Response({
+            "id": conversation.id,
+            "created": True
+        }, status=status.HTTP_201_CREATED)

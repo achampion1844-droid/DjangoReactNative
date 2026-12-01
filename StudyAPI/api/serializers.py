@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Article, Subject, Subject_Info_Type, Assignment, PhotoTest, Chat, ChatMembership, Message
+from .models import Article, Subject, Subject_Info_Type, Assignment, PhotoTest, Chat, ChatMembership, Message, Conversation, ConversationMember, TextMessage
 from django.contrib.auth.models import User
 from rest_framework.exceptions import PermissionDenied
 from django.conf import settings
@@ -70,15 +70,7 @@ class AssignmentSerializer(serializers.ModelSerializer):
                 )
         return value
 
-    # def get_extra_dates(self, obj):
-    #     result = {}
-    #     for d, value in obj.intervals.items():
-    #         try:
-    #             days = int(d)
-    #         except (TypeError, ValueError):
-    #             continue
-    #         result[f"{days}_days"] = [obj.date_for(days), value[0]]
-    #     return result
+
 
 
 class Subject_Info_TypeSerializer(serializers.ModelSerializer):
@@ -163,7 +155,7 @@ class AddMemberSerializer(serializers.ModelSerializer):
         fields = ['chat', 'user']
 
     def validate(self, attrs): #attrs is a dictionary containing all the values that you set in the model assumeing null isn't true
-        request_user = self.context["request"].user #what is self.context?
+        request_user = self.context["request"].user 
         chat = attrs["chat"]
         new_user = attrs["user"]
         if chat.is_dm:
@@ -274,5 +266,45 @@ class MessageSerializer(serializers.ModelSerializer):
 #         # Example: add a computed field to the outgoing JSON
 #         representation["character_count"] = len(instance.text)
 #         return representation
+
+
+        
+
+class ConversationMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ConversationMember
+        fields = ['id', 'conversation', 'user', 'joined_at', 'last_read_at', 'is_muted', 'is_archived']
+        # read_only_fields=['conversation', 'user']
+
+
+class ConversationSerializer(serializers.ModelSerializer):
+    # messages = TextMessageSerializer(many=True, read_only=True) #this is a reverse relationship which is why we are using the related name from the TextMessage model
+    members = ConversationMemberSerializer(many=True, read_only=True)
+    class Meta:
+        model = Conversation
+        fields = ['id', 'title', 'is_group', 'created_at', 'updated_at', 'last_message', 'members']
+
+
+class TextMessageSerializer(serializers.ModelSerializer):
+    sender = UserSerializer(read_only=True)
+    conversation = serializers.PrimaryKeyRelatedField(queryset=Conversation.objects.all()) 
+    is_replying = serializers.SerializerMethodField()
+    class Meta:
+        model = TextMessage
+        fields = ['id', 'conversation', 'sender', 'text', 'created_at', 'reply_to', 'is_replying']
+        # read_only_fields=['']
+
+    def validate_conversation(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                'There must be a conversation chat the message if being sent to'
+            )
+        return value
+
+    def get_is_replying(self, obj): #what is in self and obj?
+        if not obj.reply_to:
+            return True
+        return False
+
 
 

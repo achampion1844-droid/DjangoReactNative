@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import UserView, PhotoTestView, ArticleViewSet, Subject_Info_TypeView, SubjectView, AssignmentView, ListSubjectView, ListAssignmentView, ListSubject_Info_TypeView, ChatView, ListChatView, MessageView, ListMessageView, ChatMembershipView, ListChatMembershipView
+from .views import UserView, PhotoTestView, ArticleViewSet, Subject_Info_TypeView, SubjectView, AssignmentView, ListSubjectView, ListAssignmentView, ListSubject_Info_TypeView, ChatView, ListChatView, MessageView, ListMessageView, ChatMembershipView, ListChatMembershipView, ConversationListCreateView, ConversationDetailView, ConversationMemberListCreateView, ConversationMemberDetailView, TextMessageListCreateView, TextMessageDetailView, ChatUserListView, StartConversationView
 
 # router = DefaultRouter()
 # router.register(r'articles', ArticleViewSet)
@@ -20,6 +20,16 @@ urlpatterns = [
     path('Chat/<uuid:chat_id>/', ChatView.as_view(), name='chat-detail'),
     path('ChatMembership/', ListChatMembershipView.as_view(), name='list-chat-memberships'),
     path('ChatMembership/<int:pk>/', ChatMembershipView.as_view(), name='chat-membership-detail'),
+
+    path("conversations/", ConversationListCreateView.as_view()),
+    path("conversations/<int:pk>/", ConversationDetailView.as_view()),
+    path("memberships/", ConversationMemberListCreateView.as_view()),
+    path("memberships/<int:pk>/", ConversationMemberDetailView.as_view()),
+    path("chat/messages/", TextMessageListCreateView.as_view()),
+    path("chat/messages/<int:pk>/", TextMessageDetailView.as_view()),
+    
+    path("chat/users/", ChatUserListView.as_view()),
+    path('chat/start/', StartConversationView.as_view()),
 
     path('Users/', UserView.as_view(), name='list-users'),
 

@@ -112,3 +112,93 @@ class Message(models.Model):
         indexes = [
             models.Index(fields=['chat', 'created_at'])
         ]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+class Conversation(models.Model):
+    # conversation_id = models.UUIDField(unique=True, primary_key=True, default=uuid.uuid4)
+    title = models.CharField(max_length=200, blank=True)
+    is_group = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    last_message = models.ForeignKey("TextMessage",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",)
+
+    def __str__(self):
+        return f'{self.title} - {self.is_group} group'
+
+
+class ConversationMember(models.Model):
+    # conversation_member_id = models.UUIDField(unique=True, primary_key=True, default=uuid.uuid4)
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name='members')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='chat_memberships')
+    joined_at = models.DateTimeField(auto_now_add=True)
+    last_read_at = models.DateTimeField(null=True, blank=True)
+    is_muted = models.BooleanField(default=False)
+    is_archived = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['conversation', 'user'],
+                name='unique_conversation_member'
+            )
+        ]
+
+
+class TextMessage(models.Model):
+    # text_message_id = models.UUIDField(unique=True, primary_key=True, default=uuid.uuid4)
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="send_messages")
+    text = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    # Optional media; store uploaded files or media URLs, not device-local URIs.
+    image = models.URLField(blank=True)
+    video = models.URLField(blank=True)
+    audio = models.URLField(blank=True)
+    file_url = models.URLField(blank=True)
+    file_name = models.CharField(max_length=255, blank=True)
+
+    # Optional reply/thread support.
+    reply_to = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="replies",
+    )
+
+    # @property
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=["conversation", '-created_at'])
+        ]
+
+
+# Message Modal
+# Chat Modal
+# Chat List
+# 

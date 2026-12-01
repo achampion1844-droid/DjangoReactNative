@@ -37,7 +37,8 @@ ALLOWED_HOSTS = [
     "localhost",
     "127.0.0.1",
     "172.26.66.121",
-    "amino-unleash-epidermal.ngrok-free.dev"
+    "amino-unleash-epidermal.ngrok-free.dev",
+    "0.0.0.0",
 ]
 
 
