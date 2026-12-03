@@ -465,15 +465,14 @@ class ConversationListCreateView(generics.ListCreateAPIView):
         other_user_id = self.request.query_params.get("otheruser")
         if other_user_id:
             queryset = queryset.filter(members__user_id=other_user_id)
-
         return queryset.distinct()
 
     def perform_create(self, serializer):
         conversation = serializer.save()
-        ConversationMember.objects.create(
-            conversation=conversation,
-            user=self.request.user,
-        )
+        ConversationMember.objects.get_or_create(
+        conversation=conversation,
+        user=self.request.user,
+    )
 
 
 class ConversationDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -588,9 +587,21 @@ class ChatUserListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return User.objects.exclude(
-            pk=self.request.user.pk
-        ).order_by("id")
+        return (
+            User.objects
+            .filter(
+                chat_memberships__conversation__members__user=self.request.user,
+                chat_memberships__conversation__messages__isnull=False,
+            )
+            .exclude(pk=self.request.user.pk)
+            .distinct()
+            .order_by("id")
+        )
+    
+    # def get_queryset(self):
+    #     return User.objects.exclude(
+    #         pk=self.request.user.pk
+    #     ).order_by("id")
 
 
 

@@ -277,14 +277,6 @@ class ConversationMemberSerializer(serializers.ModelSerializer):
         # read_only_fields=['conversation', 'user']
 
 
-class ConversationSerializer(serializers.ModelSerializer):
-    # messages = TextMessageSerializer(many=True, read_only=True) #this is a reverse relationship which is why we are using the related name from the TextMessage model
-    members = ConversationMemberSerializer(many=True, read_only=True)
-    class Meta:
-        model = Conversation
-        fields = ['id', 'title', 'is_group', 'created_at', 'updated_at', 'last_message', 'members']
-
-
 class TextMessageSerializer(serializers.ModelSerializer):
     sender = UserSerializer(read_only=True)
     conversation = serializers.PrimaryKeyRelatedField(queryset=Conversation.objects.all()) 
@@ -305,6 +297,19 @@ class TextMessageSerializer(serializers.ModelSerializer):
         if not obj.reply_to:
             return True
         return False
+
+
+    
+class ConversationSerializer(serializers.ModelSerializer):
+    # messages = TextMessageSerializer(many=True, read_only=True) #this is a reverse relationship which is why we are using the related name from the TextMessage model
+    last_message = TextMessageSerializer()
+    members = ConversationMemberSerializer(many=True, read_only=True)
+    class Meta:
+        model = Conversation
+        fields = ['id', 'title', 'is_group', 'created_at', 'updated_at', 'last_message', 'members']
+
+
+
 
 
 
