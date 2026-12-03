@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "react-native-gesture-handler": "^3.5.1",
+    "react-native-keyboard-controller": "^1.25.0",
+    "react-native-safe-area-context": "^5.11.1"
+  }
+}

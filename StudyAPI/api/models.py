@@ -145,7 +145,7 @@ class Conversation(models.Model):
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
-        related_name="+",)
+        related_name="last_message",)
 
     def __str__(self):
         return f'{self.title} - {self.is_group} group'
